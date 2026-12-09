@@ -3,7 +3,7 @@ import {
 } from "./utils.js";
 import {localize} from "./localize/localize.js";
 
-export function renderTimeline(segments, locale, config) {
+export function renderTimeline(segments, locale, config, entityIndex) {
     if (!segments || segments.length === 0) {
         return `<div class="empty">${localize("timeline.empty")}</div>`;
     }
@@ -13,17 +13,17 @@ export function renderTimeline(segments, locale, config) {
         entries.reverse();
     }
     if (!(config.days > 1)) {
-        return renderEntries(entries, locale, config);
+        return renderEntries(entries, locale, config, entityIndex);
     }
 
     const days = Map.groupBy(entries, ({segment}) => startOfDay(new Date(segment.start)).getTime());
     return [...days]
         .map(([day, dayEntries]) => `<div class="day-header">${escapeHtml(formatDate(new Date(day), locale))}</div>
-          ${renderEntries(dayEntries, locale, config)}`)
+          ${renderEntries(dayEntries, locale, config, entityIndex)}`)
         .join("");
 }
 
-function renderEntries(entries, locale, config) {
+function renderEntries(entries, locale, config, entityIndex) {
     const indices = entries.map(({index}) => index);
     const [first, last] = [Math.min(...indices), Math.max(...indices)];
     const firstIsStay = entries[0]?.segment?.type === "stay";
@@ -37,7 +37,7 @@ function renderEntries(entries, locale, config) {
         .map(({segment, index}) => renderSegment(segment, index, {
             locale: locale, iconMap: config.activity_icon_map || {}, distanceUnit: config.distance_unit || "metric",
             hideMoving: Boolean(config.hide_moving), hideStartTime: index === first && segment.type === "stay",
-            hideEndTime: index === last && segment.type === "stay",
+            hideEndTime: index === last && segment.type === "stay", entityIndex,
         }),)
         .join("")}
     </div>
@@ -47,7 +47,7 @@ function renderEntries(entries, locale, config) {
 function renderSegment(segment, index, options) {
     if (segment.type === "stay") {
         return `
-          <div class="entry stay" data-segment-index="${index}" data-segment-type="stay">
+          <div class="entry stay" data-entity-index="${options.entityIndex}" data-segment-index="${index}" data-segment-type="stay">
             <div class="left-icon">
               <div class="icon-tile">
                 <ha-icon class="stay-icon" icon="${segment.zoneIcon || "mdi:map-marker"}"></ha-icon>
@@ -70,9 +70,9 @@ function renderSegment(segment, index, options) {
 
     if (!options.hideMoving) {
         return `
-          <div class="entry move" data-segment-index="${index}" data-segment-type="move">
+          <div class="entry move" data-entity-index="${options.entityIndex}" data-segment-index="${index}" data-segment-type="move">
             <div class="left-icon"></div>
-            <div class="line-slot" data-segment-index="${index}">
+            <div class="line-slot">
               <div class="spine-overlay"></div>
             </div>
             <div class="content location travel">
