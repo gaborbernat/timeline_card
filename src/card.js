@@ -6,7 +6,7 @@ import {
     escapeHtml, formatDate, formatDateRange, formatErrorMessage, getTrackColor, isToday, startOfDay, today,
 } from "./utils.js";
 import "./ha-extensions/timeline-map.ts";
-import {clearPersistentCache, clearReverseGeocodingQueue} from "./reverse-geocoding.js";
+import {clearPersistentCache} from "./reverse-geocoding.js";
 import {renderTimeline} from "./timeline.js";
 import "./config-flow.js";
 import {localize} from "./localize/localize.js";
@@ -219,8 +219,6 @@ class TimelineCard extends HTMLElement {
 
     // Actions
     _shiftDate(direction) {
-        clearReverseGeocodingQueue();
-
         const today = startOfDay(new Date());
         if (direction > 0 && this._selectedDate >= today) {
             return;
