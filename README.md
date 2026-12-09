@@ -124,6 +124,7 @@ The options follow the sections of the visual editor.
 | `min_stay_minutes`          | number  | `10`         | Minimum duration (minutes) required to qualify as a stay.                                                                                                               |
 | `min_stay_minutes_by_activity` | object | `{}`        | Minimum stay duration per activity, for a stop between two moves with the same activity. See [Activity icons](#activity-icons).                                        |
 | `max_reasonable_speed_kmh`  | number  | `300`        | Maximum plausible apparent speed (km/h) between GPS points. Removes one-point GPS jumps when the direct path around that point is within the limit. Set `0` to disable. |
+| `max_gps_accuracy_m`        | number  | `100`        | Ignore GPS points whose reported accuracy (`gps_accuracy`, meters) is worse than this. A phone indoors or in a parking structure reports points hundreds of meters off, which split or hide stops. Set `0` to keep every point. |
 
 ## Per-entity options
 
