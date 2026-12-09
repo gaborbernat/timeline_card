@@ -257,7 +257,7 @@ class TimelineCard extends HTMLElement {
         let isFirstMessage = true;
         const applyHistory = (live) => {
             this._liveTimeout = null;
-            const tracks = segmentTracks(history, day, this._config, this._hass, () => this._render(true), this._cache.get(key)?.tracks,);
+            const tracks = segmentTracks(history, day, this._config, this._hass, () => this._refreshTimeline(), this._cache.get(key)?.tracks,);
             this._cache.set(key, {loading: false, tracks, error: null});
             if (this._rangeDates().some((date) => formatDate(date) === key)) this._render(live);
         };
@@ -621,9 +621,7 @@ class TimelineCard extends HTMLElement {
         if (isCachedOrLoading) return;
 
         try {
-            const tracks = await getSegmentedTracks(date, this._config, this._hass, () => {
-                this._render();
-            });
+            const tracks = await getSegmentedTracks(date, this._config, this._hass, () => this._refreshTimeline());
             this._cache.set(key, {loading: false, tracks, error: null});
         } catch (err) {
             this._debugLog(`History fetch failed: ${err?.stack ?? err}`);
@@ -670,6 +668,14 @@ class TimelineCard extends HTMLElement {
         return (tracks[this._activeEntityIndex] || {
                 segments: [], points: [], entityId: null, placeEntityId: null,
             });
+    }
+
+    // Address lookups land one at a time; redrawing the map for each makes it flash.
+    _refreshTimeline() {
+        this._timelineRefresh ??= requestAnimationFrame(() => {
+            this._timelineRefresh = null;
+            this.shadowRoot.getElementById("timeline-body").innerHTML = this._renderTimelineContent(this._getCurrentTrackDayData());
+        });
     }
 
     _setActiveEntityIndex(index) {
