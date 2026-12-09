@@ -66,7 +66,12 @@ function detectStays(points, config, activityStates) {
         const after = points[end + 1];
         if (!before || !after) return minStayMs;
         const activity = activityAt(before);
-        const minutes = activity === activityAt(after) && config.min_stay_minutes_by_activity[activity];
+        // The sensor often names the resumed activity a few minutes after the person moves on.
+        const resumeWindowEnd = +after.timestamp + 5 * 60000;
+        const resumed = [activityAt(after), ...activityStates
+            .filter((state) => state.lu * 1000 > after.timestamp && state.lu * 1000 <= resumeWindowEnd)
+            .map((state) => state.s)];
+        const minutes = resumed.includes(activity) && config.min_stay_minutes_by_activity?.[activity];
         return minutes ? minutes * 60000 : minStayMs;
     };
 
