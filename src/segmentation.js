@@ -9,20 +9,20 @@ export function segmentTimeline(points, config, zones, activityStates) {
 
     const segments = [];
     let cursor = 0;
-    let lastStayEndpoint = null;
+    let previousStay = null;
 
     stays.forEach((stay) => {
         if (cursor < stay.startIndex) {
-            const move = buildMoveSegment(sorted.slice(cursor, stay.startIndex + 1), lastStayEndpoint);
+            const move = buildMoveSegment(sorted.slice(cursor, stay.startIndex + 1), previousStay, stay.start);
             if (move) segments.push(move);
         }
         segments.push(buildStaySegment(stay, zones));
         cursor = stay.endIndex + 1;
-        lastStayEndpoint = sorted[stay.endIndex];
+        previousStay = {...stay, endpoint: sorted[stay.endIndex]};
     });
 
     if (cursor < sorted.length) {
-        const move = buildMoveSegment(sorted.slice(cursor), lastStayEndpoint);
+        const move = buildMoveSegment(sorted.slice(cursor), previousStay, null);
         if (move) segments.push(move);
     }
     return segments;
@@ -75,6 +75,16 @@ function detectStays(points, config, activityStates) {
         return minutes ? minutes * 60000 : minStayMs;
     };
 
+    // How long the person spent inside the stop between `inside` and the neighbouring `outside` point, assuming they
+    // covered the rest of the gap at a driving or walking pace.
+    const gapCrossingMs = (outside, inside, center) => {
+        if (!outside) return 0;
+        const gapMs = Math.abs(outside.timestamp - inside.timestamp);
+        const driving = activityAt(outside) === "Driving" || activityAt(inside) === "Driving";
+        const travelMs = (haversineMeters(toLatLon(outside), center) / (driving ? 13.9 : 1.4)) * 1000;
+        return Math.max(0, gapMs - travelMs);
+    };
+
     const stays = [];
     let i = 0;
     while (i < points.length - 1) {
@@ -100,13 +110,18 @@ function detectStays(points, config, activityStates) {
             break;
         }
 
-        const duration = points[lastInIndex].timestamp - points[i].timestamp;
-        if (duration >= minStayMsAround(i, lastInIndex, center)) {
-            const radius = maxDistance(center, cluster);
-            const nextPoint = points[lastInIndex + 1];
+        // Phones report seldom while driving, so the first and last points inside a stop can be minutes away from the
+        // actual arrival and departure; estimate both from the distance to the points outside it.
+        const arrive = lastInIndex > i
+            ? Math.max(+points[i].timestamp - gapCrossingMs(points[i - 1], points[i], center), +(stays.at(-1)?.end ?? 0))
+            : +points[i].timestamp;
+        const depart = lastInIndex > i
+            ? +points[lastInIndex].timestamp + gapCrossingMs(points[lastInIndex + 1], points[lastInIndex], center)
+            : +points[lastInIndex].timestamp;
+        if (depart - arrive >= minStayMsAround(i, lastInIndex, center)) {
             stays.push({
-                startIndex: i, endIndex: lastInIndex, start: points[i].timestamp,
-                end: nextPoint ? nextPoint.timestamp : points[lastInIndex].timestamp, center, radius,
+                startIndex: i, endIndex: lastInIndex, start: new Date(arrive), end: new Date(depart), center,
+                radius: maxDistance(center, cluster),
             });
             i = lastInIndex + 1;
         } else {
@@ -142,15 +157,17 @@ function buildStaySegment(stay, zones) {
     };
 }
 
-function buildMoveSegment(points, startPoint = null) {
+// A move runs from the previous stay's departure to the next stay's arrival, so the two never overlap.
+function buildMoveSegment(points, previousStay, nextStayStart) {
     if (!points || points.length < 2) return null;
+    const startPoint = previousStay?.endpoint;
     let distance = 0;
     if (startPoint) distance += haversineMeters(toLatLon(startPoint), toLatLon(points[0]));
     for (let i = 1; i < points.length; i += 1) {
         distance += haversineMeters(toLatLon(points[i - 1]), toLatLon(points[i]));
     }
-    const start = points[0].timestamp;
-    const end = points[points.length - 1].timestamp;
+    const start = previousStay?.end ?? points[0].timestamp;
+    const end = nextStayStart ?? points[points.length - 1].timestamp;
     return {
         type: "move", start, end, durationMs: end - start, distanceM: distance,
         points: startPoint ? [startPoint, ...points] : points,
