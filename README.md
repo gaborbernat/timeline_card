@@ -227,6 +227,8 @@ min_stay_minutes_by_activity:
 
 Here a 7-minute stop between two walks is part of the walk, and a 7-minute stop after a drive is a stay.
 
+Phones often miss getting into or out of a car. A trip faster than 15 km/h on average is shown as `Driving` unless the sensor says `Driving` or `Bike`, and a `Driving` trip slower than 6 km/h loses its activity. Name your sensor's car activity `Driving` for this to apply.
+
 ## Base map
 
 The map runs on Home Assistant's own map engine, taken from the Home Assistant frontend: the same vector map styles, controls, markers and clustering as HA's map card, rendered with MapLibre GL. Browsers without WebGL2 get HA's raster fallback through Home Assistant's tile proxy. Apart from satellite imagery you configure, nothing is downloaded from a third party beyond what HA's own map loads.
