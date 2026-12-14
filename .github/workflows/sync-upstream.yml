@@ -14,7 +14,6 @@ jobs:
 
         permissions:
             contents: write
-            issues: write
 
         env:
             GH_TOKEN: ${{ github.token }}
@@ -75,20 +74,3 @@ jobs:
                   tag="$base.$(( ${last##*.} + 1 ))"
                   git push --force-with-lease="fork-release:$before" origin HEAD:fork-release
                   gh release create "$tag" dist/timeline_card.js --target fork-release --title "$tag" --generate-notes
-
-            - name: Report failure
-              if: failure()
-              env:
-                  STEPS: ${{ toJSON(steps) }}
-                  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-              run: |
-                  git rebase --abort 2>/dev/null || true
-                  failed=$(jq -r 'to_entries | map(select(.value.outcome == "failure")) | first.key // "checkout"' <<< "$STEPS")
-                  title="Upstream sync failed"
-                  body="Step \`$failed\` failed in $RUN_URL."
-                  number=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
-                  if [ -n "$number" ]; then
-                    gh issue edit "$number" --body "$body"
-                  else
-                    gh issue create --title "$title" --body "$body"
-                  fi
