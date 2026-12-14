@@ -1,0 +1,94 @@
+name: Sync upstream
+
+on:
+    schedule:
+        - cron: "17 9 * * *"
+    workflow_dispatch:
+
+concurrency:
+    group: sync-upstream
+
+jobs:
+    sync:
+        runs-on: ubuntu-latest
+
+        permissions:
+            contents: write
+            issues: write
+
+        env:
+            GH_TOKEN: ${{ github.token }}
+            UPSTREAM: https://github.com/konewka17/timeline_card.git
+
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  ref: fork-release
+                  fetch-depth: 0
+
+            - name: Fetch upstream
+              id: fetch
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898233+github-actions[bot]@users.noreply.github.com"
+                  git fetch "$UPSTREAM" master
+                  git branch -f upstream-master FETCH_HEAD
+                  git merge-base --is-ancestor upstream-master origin/master || echo "master=behind" >> "$GITHUB_OUTPUT"
+                  git merge-base --is-ancestor upstream-master HEAD || echo "release=behind" >> "$GITHUB_OUTPUT"
+
+            # Merged rather than reset, so master keeps this workflow.
+            - name: Sync master
+              id: master
+              if: steps.fetch.outputs.master == 'behind'
+              run: |
+                  git checkout -B master origin/master
+                  git merge --no-edit upstream-master
+                  git push origin master
+                  git checkout fork-release
+
+            - name: Rebase fork-release
+              id: rebase
+              if: steps.fetch.outputs.release == 'behind'
+              run: |
+                  echo "before=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+                  git rebase upstream-master
+
+            - uses: actions/setup-node@v4
+              if: steps.fetch.outputs.release == 'behind'
+              with:
+                  node-version: 20
+
+            - name: Test and build
+              id: check
+              if: steps.fetch.outputs.release == 'behind'
+              run: |
+                  npm ci
+                  npm run test --if-present
+                  npm run build
+
+            - name: Push and release
+              id: release
+              if: steps.fetch.outputs.release == 'behind'
+              run: |
+                  base=$(gh release view --repo konewka17/timeline_card --json tagName --jq .tagName)
+                  last=$(git tag --list "$base.*" --sort=-v:refname | head -n 1)
+                  tag="$base.$(( ${last##*.} + 1 ))"
+                  git push --force-with-lease="fork-release:$before" origin HEAD:fork-release
+                  gh release create "$tag" dist/timeline_card.js --target fork-release --title "$tag" --generate-notes
+
+            - name: Report failure
+              if: failure()
+              env:
+                  STEPS: ${{ toJSON(steps) }}
+                  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+              run: |
+                  git rebase --abort 2>/dev/null || true
+                  failed=$(jq -r 'to_entries | map(select(.value.outcome == "failure")) | first.key // "checkout"' <<< "$STEPS")
+                  title="Upstream sync failed"
+                  body="Step \`$failed\` failed in $RUN_URL."
+                  number=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+                  if [ -n "$number" ]; then
+                    gh issue edit "$number" --body "$body"
+                  else
+                    gh issue create --title "$title" --body "$body"
+                  fi
